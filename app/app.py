@@ -13,6 +13,29 @@ st.set_page_config(
 model = joblib.load("models/model.pkl")
 vectorizer = joblib.load("models/vectorizer.pkl")
 
+REVIEW_COLUMN_ALIASES = (
+    "review",
+    "review_text",
+    "tweet_text",
+    "full_text",
+    "text",
+    "content",
+    "comment",
+    "message",
+)
+
+
+def find_review_column(columns):
+    normalized_columns = {
+        str(column).strip().lower(): column
+        for column in columns
+    }
+    for alias in REVIEW_COLUMN_ALIASES:
+        if alias in normalized_columns:
+            return normalized_columns[alias]
+    return None
+
+
 def clean_text(text):
     text = text.lower()
     text = re.sub(r"<.*?>", "", text)
@@ -75,7 +98,7 @@ if st.button("Analyze Sentiment"):
 st.header("📁 Batch Review Analysis")
 
 uploaded_file = st.file_uploader(
-    "Upload a CSV file containing a 'review' column",
+    "Upload a CSV file containing review text",
     type=["csv"]
 )
 
@@ -86,11 +109,28 @@ if uploaded_file is not None:
     st.subheader("Dataset Preview")
     st.dataframe(df.head())
 
-    if "review" not in df.columns:
+    review_column = find_review_column(df.columns)
 
-        st.error("CSV must contain a column named 'review'")
+    if review_column is None:
+
+        st.error(
+            "CSV must contain a review text column such as 'review', "
+            "'review_text', 'tweet_text', 'full_text', 'text', 'content', "
+            "'comment', or 'message'."
+        )
 
     else:
+
+        if review_column != "review":
+            df = df.rename(columns={review_column: "review"})
+
+        df["review"] = df["review"].astype(str).str.strip()
+        df = df[df["review"] != ""]
+
+        if df.empty:
+
+            st.error("The selected review column does not contain any text.")
+            st.stop()
 
         reviews = df["review"].apply(clean_text)
 
